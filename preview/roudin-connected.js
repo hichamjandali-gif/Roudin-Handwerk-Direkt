@@ -981,6 +981,7 @@
       }
     };
   });
+  $("#accountBtn").onclick = function () { openTab("profile"); };
   $("#langBtn").onclick = function () {
     lang = lang === "de" ? "ar" : "de";
     applyTranslations();
