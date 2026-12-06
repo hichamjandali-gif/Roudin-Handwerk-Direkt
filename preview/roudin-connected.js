@@ -302,7 +302,8 @@
       actions = '<p class="tab-note">' + tr("هذا إعلانك", "Das ist deine Anzeige") + '</p><button type="button" class="primary" id="detailEdit">' +
         tr("هذا إعلانك – تعديل", "Deine Anzeige – bearbeiten") + "</button>";
     } else if (ad.role === "need" && canSendOffers()) {
-      actions = '<button type="button" class="primary" id="detailSendQuote">' + tr("إرسال عرض", "Angebot senden") + "</button>";
+      actions = '<button type="button" class="primary" id="detailStartChat">' + tr("بدء محادثة مع صاحب الطلب", "Auftraggeber kontaktieren") + '</button>' +
+        '<button type="button" class="secondary" id="detailSendQuote">' + tr("إرسال عرض", "Angebot senden") + "</button>";
     } else if (ad.role === "need") {
       actions = '<p class="note">' + tr("لإرسال عرض، غيّر نوع حسابك إلى حرفي من صفحة حسابي.", "Zum Senden eines Angebots stelle deinen Kontotyp unter Profil auf Handwerker.") + '</p><button type="button" class="secondary" id="detailChooseWorker">' + tr("تغيير نوع الحساب", "Kontotyp ändern") + "</button>";
     } else {
@@ -322,6 +323,8 @@
     show("detailPage");
     const edit = $("#detailEdit");
     if (edit) edit.onclick = function () { openEditForm(ad.id); };
+    const startChatButton = $("#detailStartChat");
+    if (startChatButton) startChatButton.onclick = function () { startConversation(ad); };
     const quoteButton = $("#detailSendQuote");
     if (quoteButton) quoteButton.onclick = function () { showQuoteForm(ad); };
     const chooseWorker = $("#detailChooseWorker");
@@ -469,13 +472,21 @@
       return;
     }
     if (isOwner(ad)) return;
+    const workerStartsOnRequest = ad.role === "need";
+    if (workerStartsOnRequest && !canSendOffers()) {
+      toast(tr("بدء محادثة على طلب الزبون متاح للحساب الحرفي فقط.", "Nur Handwerkerkonten können einen Auftraggeber kontaktieren."));
+      openTab("profile");
+      return;
+    }
+    const customerId = workerStartsOnRequest ? ad.owner_id : currentUserId();
+    const workerId = workerStartsOnRequest ? currentUserId() : ad.owner_id;
     try {
       const existing = await api("/rest/v1/roudin_conversations?select=*&ad_id=eq." + encodeURIComponent(ad.id) +
-        "&customer_id=eq." + encodeURIComponent(currentUserId()) + "&worker_id=eq." + encodeURIComponent(ad.owner_id));
+        "&customer_id=eq." + encodeURIComponent(customerId) + "&worker_id=eq." + encodeURIComponent(workerId));
       activeConversation = existing && existing[0] ? existing[0] : null;
       if (!activeConversation) {
         const created = await api("/rest/v1/roudin_conversations", "POST", {
-          ad_id: ad.id, customer_id: currentUserId(), worker_id: ad.owner_id
+          ad_id: ad.id, customer_id: customerId, worker_id: workerId
         });
         activeConversation = created && created[0] ? created[0] : null;
       }
