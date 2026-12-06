@@ -36,3 +36,6 @@ jobs:
           grep -F 'src="./roudin-connected.js?v=release-fix-20261206-1"' preview/index.html
           grep -F 'row.owner_name =' preview/roudin-connected.js
           grep -F '/auth/v1/recover?redirect_to=' preview/roudin-connected.js
+          grep -F 'id="detailStartChat"' preview/roudin-connected.js
+          grep -F 'const workerStartsOnRequest = ad.role === "need";' preview/roudin-connected.js
+          grep -F 'worker_id: workerId' preview/roudin-connected.js
