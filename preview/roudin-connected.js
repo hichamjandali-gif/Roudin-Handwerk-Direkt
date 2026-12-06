@@ -157,7 +157,46 @@
     localStorage.setItem("roudin_auth", JSON.stringify(session));
   }
 
+  async function consumeAuthRedirect() {
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const accessToken = hash.get("access_token");
+    const refreshToken = hash.get("refresh_token");
+    const authError = hash.get("error_description") || hash.get("error");
+    if (authError) {
+      history.replaceState(null, document.title, window.location.pathname + window.location.search);
+      throw new Error(decodeURIComponent(authError.replace(/\\+/g, " ")));
+    }
+    if (!accessToken || !refreshToken) return false;
+
+    const expiresIn = Number(hash.get("expires_in") || 3600);
+    setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expires_in: expiresIn,
+      token_type: hash.get("token_type") || "bearer",
+      user: null
+    });
+    try {
+      const user = await api("/auth/v1/user", "GET");
+      setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+        expires_in: expiresIn,
+        token_type: hash.get("token_type") || "bearer",
+        user: user
+      });
+      history.replaceState(null, document.title, window.location.pathname + window.location.search);
+      toast(tr("تم تأكيد البريد وتسجيل الدخول.", "E-Mail bestätigt. Du bist angemeldet."));
+      return true;
+    } catch (error) {
+      setSession(null);
+      history.replaceState(null, document.title, window.location.pathname + window.location.search);
+      throw error;
+    }
+  }
+
   async function restoreSession() {
+    await consumeAuthRedirect();
     const raw = localStorage.getItem("roudin_auth");
     if (raw) {
       try {
