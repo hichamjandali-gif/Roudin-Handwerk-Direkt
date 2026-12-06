@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix-live-supabase-ui-20261207
+      - fix-signup-profile-fields-20261207
   pull_request:
     branches:
       - main
