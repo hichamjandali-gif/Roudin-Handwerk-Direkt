@@ -5,7 +5,7 @@
   const SB_URL = "https://wivothjoddoyntatlqhy.supabase.co";
   const SB_KEY = "sb_publishable_sfQ-JArGmLvmM8xwcjYM5w_tlrNLS_c";
   let session = null;
-  let profile = { account_type: "customer" };
+  let profile = { account_type: "customer", display_name: "" };
   let profileExists = false;
   let ads = [];
   let currentAd = null;
@@ -32,22 +32,34 @@
       profileExists = false;
       return;
     }
-    const rows = await api("/rest/v1/roudin_profiles?select=account_type&user_id=eq." + encodeURIComponent(currentUserId()));
+    const rows = await api("/rest/v1/roudin_profiles?select=account_type,display_name&user_id=eq." + encodeURIComponent(currentUserId()));
     profileExists = !!(rows && rows[0]);
-    profile = { account_type: profileExists ? rows[0].account_type : "customer" };
+    const metadata = session && session.user && session.user.user_metadata || {};
+    const displayName = String(metadata.full_name || metadata.name || "").trim().slice(0, 120);
+    const accountType = ["customer", "worker", "both"].includes(metadata.account_type) ? metadata.account_type : "customer";
+    if (!profileExists) {
+      await api("/rest/v1/roudin_profiles", "POST", {
+        user_id: currentUserId(), account_type: accountType, display_name: displayName
+      });
+      profileExists = true;
+      profile = { account_type: accountType, display_name: displayName };
+    } else {
+      profile = { account_type: rows[0].account_type || accountType, display_name: rows[0].display_name || displayName };
+    }
   }
 
   async function saveProfileType() {
     const value = $("#accountType").value;
     if (!["customer", "worker", "both"].includes(value)) return;
-    const row = { user_id: currentUserId(), account_type: value };
+    const displayName = String(profile.display_name || "").trim();
+    const row = { user_id: currentUserId(), account_type: value, display_name: displayName };
     if (profileExists) {
-      await api("/rest/v1/roudin_profiles?user_id=eq." + encodeURIComponent(currentUserId()), "PATCH", { account_type: value });
+      await api("/rest/v1/roudin_profiles?user_id=eq." + encodeURIComponent(currentUserId()), "PATCH", { account_type: value, display_name: displayName });
     } else {
       await api("/rest/v1/roudin_profiles", "POST", row);
       profileExists = true;
     }
-    profile = { account_type: value };
+    profile = { account_type: value, display_name: displayName };
     toast(tr("تم حفظ نوع الحساب.", "Kontotyp gespeichert."));
   }
 
@@ -140,6 +152,8 @@
     navLabels.ar.workers = "أبحث عن حرفي";
     navLabels.de.workers = "Handwerker finden";
     $("#demoLabel").textContent = tr("سوق مجاني للحرفيين والزبائن", "Kostenloser Marktplatz für Handwerker und Kunden");
+    const accountButton = $("#accountBtn");
+    if (accountButton) accountButton.textContent = tr("تسجيل الدخول / حسابي", "Anmelden / Mein Konto");
     $(".foot").textContent = tr("Roudin Handwerk Direkt · مجاني للجميع", "Roudin Handwerk Direkt · Kostenlos für alle");
     const dateLabelEl = $("#workDateLabel");
     if (dateLabelEl) dateLabelEl.textContent = translations[lang].workDate;
@@ -248,6 +262,7 @@
     return '<article class="listing">' + ownerTag +
       '<span class="pill">' + esc(typeLabel(ad.role)) + "</span>" +
       "<h3>" + esc(ad.title) + "</h3>" +
+      (ad.owner_name ? '<p class="meta">' + tr("صاحب الإعلان: ", "Anbieter: ") + esc(ad.owner_name) + "</p>" : "") +
       image +
       '<div class="meta">📍 ' + esc(ad.city || "") + " " + esc(ad.postal || "") + " · " + esc(ad.service || "") + "</div>" +
       "<p>" + esc(cleanDescription(ad.description)).slice(0, 190) + "</p>" +
@@ -311,7 +326,7 @@
     }
     $("#detail").innerHTML =
       '<span class="pill">' + esc(typeLabel(ad.role)) + "</span>" +
-      "<h2>" + esc(ad.title) + "</h2>" + image +
+      "<h2>" + esc(ad.title) + "</h2>" + (ad.owner_name ? '<p class="meta">' + tr("صاحب الإعلان: ", "Anbieter: ") + esc(ad.owner_name) + "</p>" : "") + image +
       '<p class="meta">📍 ' + esc(ad.city || "") + " " + esc(ad.postal || "") + " · " + esc(ad.service || "") + "</p>" +
       '<p><b>' + tr("السعر / الميزانية", "Preis / Budget") + ":</b> " + esc(priceLabel(ad)) + "</p>" +
       '<p><b>' + tr("موعد العمل", "Gewünschter Termin") + ":</b> " + esc(dateLabel(workDate)) + "</p>" +
@@ -480,13 +495,17 @@
     }
     const customerId = workerStartsOnRequest ? ad.owner_id : currentUserId();
     const workerId = workerStartsOnRequest ? currentUserId() : ad.owner_id;
+    const myName = String(profile.display_name || (session.user && session.user.user_metadata && session.user.user_metadata.full_name) || "").trim();
+    const customerName = workerStartsOnRequest ? (ad.owner_name || "") : myName;
+    const workerName = workerStartsOnRequest ? myName : (ad.owner_name || "");
     try {
       const existing = await api("/rest/v1/roudin_conversations?select=*&ad_id=eq." + encodeURIComponent(ad.id) +
         "&customer_id=eq." + encodeURIComponent(customerId) + "&worker_id=eq." + encodeURIComponent(workerId));
       activeConversation = existing && existing[0] ? existing[0] : null;
       if (!activeConversation) {
         const created = await api("/rest/v1/roudin_conversations", "POST", {
-          ad_id: ad.id, customer_id: customerId, worker_id: workerId
+          ad_id: ad.id, customer_id: customerId, worker_id: workerId,
+          customer_name: customerName, worker_name: workerName
         });
         activeConversation = created && created[0] ? created[0] : null;
       }
@@ -506,7 +525,9 @@
     if (!$("#chatMessages") || !activeConversation || activeConversation.id !== conversation.id) return;
     $("#chatMessages").innerHTML = (messages || []).map(function (message) {
       return '<p style="padding:9px;border:1px solid #ddd;border-radius:9px"><b>' +
-        (message.sender_id === currentUserId() ? tr("أنا", "Ich") : tr("الطرف الآخر", "Andere Person")) +
+        (message.sender_id === currentUserId()
+          ? esc(profile.display_name || tr("أنا", "Ich"))
+          : esc((conversation.customer_id === currentUserId() ? conversation.worker_name : conversation.customer_name) || tr("الطرف الآخر", "Andere Person"))) +
         ":</b> " + esc(message.body) + "</p>";
     }).join("") || '<p class="empty">' + tr("ابدأ المحادثة برسالتك.", "Beginne den Chat mit einer Nachricht.") + "</p>";
     if (scrollToBottom || wasNearBottom) container.scrollTop = container.scrollHeight;
@@ -660,8 +681,8 @@
     }
     if (session) {
       try { await loadProfile(); } catch (error) { notify(error); }
-      $("#tabContent").innerHTML = '<div class="tab-note"><b>' + esc(session.user && session.user.email || "") +
-        '</b><p>' + tr("نوع الحساب", "Kontotyp") + '</p><select id="accountType">' +
+      $("#tabContent").innerHTML = '<div class="tab-note"><b>' + esc(profile.display_name || (session.user && session.user.email) || "") +
+        '</b><p class="meta">' + esc(session.user && session.user.email || "") + '</p><p>' + tr("نوع الحساب", "Kontotyp") + '</p><select id="accountType">' +
         '<option value="customer">' + tr("زبون", "Kunde") + '</option>' +
         '<option value="worker">' + tr("حرفي", "Handwerker") + '</option>' +
         '<option value="both">' + tr("زبون وحرفي", "Kunde und Handwerker") + '</option></select>' +
@@ -686,10 +707,11 @@
     }
     $("#tabContent").innerHTML =
       '<form id="authForm" class="panel"><h3>' + tr("تسجيل الدخول أو إنشاء حساب", "Anmelden oder Konto erstellen") + "</h3>" +
+      '<div id="signupFields" class="hidden"><label>' + tr("الاسم الكامل / اسم الشركة", "Vollständiger Name / Firmenname") + '</label><input id="authName" type="text" maxlength="120" autocomplete="name"><label>' + tr("نوع الحساب", "Kontotyp") + '</label><select id="signupAccountType"><option value="customer">' + tr("زبون", "Kunde") + '</option><option value="worker">' + tr("حرفي", "Handwerker") + '</option></select></div>' +
       '<label>Email</label><input id="authEmail" type="email" required autocomplete="email">' +
       '<label>' + tr("كلمة المرور", "Passwort") + '</label><input id="authPass" type="password" required minlength="6" autocomplete="current-password">' +
       '<button type="button" class="secondary" id="togglePassword">' + tr("إظهار كلمة المرور", "Passwort anzeigen") + "</button>" +
-      '<div class="row" style="margin-top:12px"><button class="primary" id="loginBtn" type="submit">' + tr("دخول", "Anmelden") +
+      '<p id="authFeedback" class="note" role="status" aria-live="polite"></p><div class="row" style="margin-top:12px"><button class="primary" id="loginBtn" type="submit">' + tr("دخول", "Anmelden") +
       '</button><button class="secondary" id="signupBtn" type="button">' + tr("إنشاء حساب", "Registrieren") + "</button></div>" +
       '<p class="note">' + tr("قد تصلك رسالة لتأكيد البريد الإلكتروني.", "Du erhältst möglicherweise eine E-Mail zur Bestätigung.") + "</p>" +
       '<button type="button" class="secondary" id="resetBtn">' + tr("نسيت كلمة المرور؟ إرسال رابط استعادة", "Passwort vergessen? Wiederherstellungslink senden") + "</button></form>";
@@ -711,6 +733,14 @@
       $("#togglePassword").textContent = visible ? tr("إخفاء كلمة المرور", "Passwort verbergen") : tr("إظهار كلمة المرور", "Passwort anzeigen");
     };
     async function authenticate(signup) {
+      const form = $("#authForm");
+      if (signup) {
+        $("#authName").required = true;
+        if (!form.reportValidity()) return;
+      } else if (!form.reportValidity()) return;
+      const feedback = $("#authFeedback");
+      const showFeedback = function (message) { if (feedback) feedback.textContent = message || ""; };
+      showFeedback("");
       const loginButton = $("#loginBtn");
       const signupButton = $("#signupBtn");
       loginButton.disabled = true;
@@ -722,17 +752,31 @@
         const path = signup
           ? "/auth/v1/signup?redirect_to=" + redirect
           : "/auth/v1/token?grant_type=password";
-        const result = await api(path, "POST", { email: email, password: password }, false);
+        const payload = { email: email, password: password };
+        if (signup) {
+          payload.data = {
+            full_name: $("#authName").value.trim(),
+            account_type: $("#signupAccountType").value
+          };
+        }
+        const result = await api(path, "POST", payload, false);
         if (result && result.access_token) {
           setSession(result);
           await loadProfile();
           toast(tr("تم تسجيل الدخول بنجاح.", "Erfolgreich angemeldet."));
           openTab("profile");
           await refreshAds();
+        } else if (signup && result && result.user) {
+          const message = tr("تم إنشاء طلب الحساب، لكن تأكيد البريد ما زال مفعّلاً في Supabase. افحص بريدك لتفعيل الحساب.", "Registrierung wurde angenommen, aber die E-Mail-Bestätigung ist in Supabase noch aktiv. Bitte bestätige deine E-Mail.");
+          showFeedback(message);
+          toast(message);
         } else {
-          toast(tr("تم إرسال رسالة تأكيد إلى بريدك إذا كان التسجيل يتطلب ذلك.", "Falls erforderlich, wurde eine Bestätigungs-E-Mail gesendet."));
+          const message = tr("لم يرجع خادم المصادقة جلسة دخول. تحقق من إعدادات تأكيد البريد.", "Der Auth-Server hat keine Sitzung zurückgegeben. Bitte die E-Mail-Bestätigungseinstellungen prüfen.");
+          showFeedback(message);
+          toast(message);
         }
       } catch (error) {
+        showFeedback(error.message || String(error));
         notify(error);
       } finally {
         loginButton.disabled = false;
@@ -740,7 +784,22 @@
       }
     }
     $("#authForm").onsubmit = function (event) { event.preventDefault(); authenticate(false); };
-    $("#signupBtn").onclick = function () { authenticate(true); };
+    $("#signupBtn").onclick = function () {
+      const fields = $("#signupFields");
+      const opening = fields.classList.contains("hidden");
+      fields.classList.toggle("hidden", !opening);
+      $("#signupBtn").textContent = opening ? tr("إلغاء إنشاء الحساب", "Registrierung abbrechen") : tr("إنشاء حساب", "Registrieren");
+      $("#loginBtn").textContent = opening ? tr("إنشاء الحساب", "Konto erstellen") : tr("دخول", "Anmelden");
+      if (opening) {
+        $("#authName").required = true;
+        $("#loginBtn").type = "button";
+        $("#loginBtn").onclick = function () { authenticate(true); };
+      } else {
+        $("#authName").required = false;
+        $("#loginBtn").type = "submit";
+        $("#loginBtn").onclick = null;
+      }
+    };
   }
 
   const originalOpenForm = openForm;
@@ -846,7 +905,7 @@
       row.owner_id = currentUserId();
       const metadata = session && session.user && session.user.user_metadata || {};
       const email = session && session.user && session.user.email || "";
-      row.owner_name = String(metadata.full_name || metadata.name || email.split("@")[0] || "Roudin Nutzer").slice(0, 120);
+      row.owner_name = String(metadata.full_name || metadata.name || profile.display_name || email.split("@")[0] || "Roudin Nutzer").slice(0, 120);
     }
     const button = $("#saveAdBtn");
     button.disabled = true;
@@ -923,7 +982,7 @@
     }
     $("#detail").innerHTML =
       '<span class="pill">' + esc(typeLabel(ad.role)) + "</span>" +
-      "<h2>" + esc(ad.title) + "</h2>" + image +
+      "<h2>" + esc(ad.title) + "</h2>" + (ad.owner_name ? '<p class="meta">' + tr("صاحب الإعلان: ", "Anbieter: ") + esc(ad.owner_name) + "</p>" : "") + image +
       '<p class="meta">📍 ' + esc(ad.city || "") + " " + esc(ad.postal || "") + " · " + esc(ad.service || "") + "</p>" +
       '<p><b>' + tr("السعر / الميزانية", "Preis / Budget") + ":</b> " + esc(priceLabel(ad)) + "</p>" +
       '<p><b>' + tr("موعد العمل", "Gewünschter Termin") + ":</b> " + esc(dateLabel(workDate)) + "</p>" +
