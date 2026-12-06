@@ -13,6 +13,7 @@
   let editingAdId = null;
   let detailOrigin = "home";
   let passwordRecovery = false;
+  let chatRefreshTimer = null;
 
   const tr = (ar, de) => lang === "ar" ? ar : de;
   const notify = (error) => toast(error && error.message ? error.message : String(error));
@@ -485,25 +486,44 @@
     }
   }
 
+  async function refreshConversationMessages(conversation, scrollToBottom) {
+    const container = $("#chatMessages");
+    if (!container || !conversation || !currentUserId()) return;
+    const wasNearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 60;
+    const messages = await api("/rest/v1/roudin_messages?select=*&conversation_id=eq." +
+      encodeURIComponent(conversation.id) + "&order=created_at.asc");
+    if (!$("#chatMessages") || !activeConversation || activeConversation.id !== conversation.id) return;
+    $("#chatMessages").innerHTML = (messages || []).map(function (message) {
+      return '<p style="padding:9px;border:1px solid #ddd;border-radius:9px"><b>' +
+        (message.sender_id === currentUserId() ? tr("أنا", "Ich") : tr("الطرف الآخر", "Andere Person")) +
+        ":</b> " + esc(message.body) + "</p>";
+    }).join("") || '<p class="empty">' + tr("ابدأ المحادثة برسالتك.", "Beginne den Chat mit einer Nachricht.") + "</p>";
+    if (scrollToBottom || wasNearBottom) container.scrollTop = container.scrollHeight;
+  }
+
   async function openConversation(conversation) {
+    if (chatRefreshTimer) { clearInterval(chatRefreshTimer); chatRefreshTimer = null; }
     activeConversation = conversation;
     activeTab = "chats";
     renderNav();
     show("tabPage");
     $("#tabHeading").textContent = tr("الرسائل", "Nachrichten");
     try {
-      const messages = await api("/rest/v1/roudin_messages?select=*&conversation_id=eq." +
-        encodeURIComponent(conversation.id) + "&order=created_at.asc");
       $("#tabContent").innerHTML =
-        '<div style="max-height:55vh;overflow:auto">' +
-        ((messages || []).map(function (message) {
-          return '<p style="padding:9px;border:1px solid #ddd;border-radius:9px"><b>' +
-            (message.sender_id === currentUserId() ? tr("أنا", "Ich") : tr("الطرف الآخر", "Andere Person")) +
-            ":</b> " + esc(message.body) + "</p>";
-        }).join("") || '<p class="empty">' + tr("ابدأ المحادثة برسالتك.", "Beginne den Chat mit einer Nachricht.") + "</p>") +
-        '</div><form id="sendMsg"><textarea id="msgBody" required maxlength="4000" placeholder="' +
+        '<div id="chatMessages" style="max-height:55vh;overflow:auto"></div>' +
+        '<p class="note">' + tr("تتحدث الرسائل تلقائياً كل عدة ثوانٍ.", "Nachrichten werden automatisch alle paar Sekunden aktualisiert.") + "</p>" +
+        '<form id="sendMsg"><textarea id="msgBody" required maxlength="4000" placeholder="' +
         tr("اكتب رسالتك", "Nachricht schreiben") + '"></textarea><button class="primary" type="submit">' +
         tr("إرسال", "Senden") + "</button></form>";
+      await refreshConversationMessages(conversation, true);
+      chatRefreshTimer = setInterval(function () {
+        if (activeTab !== "chats" || !activeConversation || activeConversation.id !== conversation.id) {
+          clearInterval(chatRefreshTimer);
+          chatRefreshTimer = null;
+          return;
+        }
+        refreshConversationMessages(conversation, false).catch(notify);
+      }, 7000);
       $("#sendMsg").onsubmit = async function (event) {
         event.preventDefault();
         const body = $("#msgBody").value.trim();
@@ -514,9 +534,11 @@
           await api("/rest/v1/roudin_messages", "POST", {
             conversation_id: conversation.id, sender_id: currentUserId(), body: body
           });
-          await openConversation(conversation);
+          $("#msgBody").value = "";
+          await refreshConversationMessages(conversation, true);
         } catch (error) {
           notify(error);
+        } finally {
           button.disabled = false;
         }
       };
