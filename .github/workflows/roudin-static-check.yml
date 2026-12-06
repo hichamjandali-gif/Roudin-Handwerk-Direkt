@@ -39,3 +39,9 @@ jobs:
           grep -F 'id="detailStartChat"' preview/roudin-connected.js
           grep -F 'const workerStartsOnRequest = ad.role === "need";' preview/roudin-connected.js
           grep -F 'worker_id: workerId' preview/roudin-connected.js
+          python3 - <<'PY'
+          source = open("preview/roudin-connected.js", encoding="utf-8").read()
+          active_detail = source.split("async function openDetailImpl(id)", 1)[1]
+          assert 'id="detailStartChat"' in active_detail, "Active ad detail view is missing the worker chat button"
+          assert 'const startChatButton = $("#detailStartChat")' in active_detail, "Active ad detail view is missing the chat button handler"
+          PY
