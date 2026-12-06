@@ -12,6 +12,7 @@
   let activeConversation = null;
   let editingAdId = null;
   let detailOrigin = "home";
+  let passwordRecovery = false;
 
   const tr = (ar, de) => lang === "ar" ? ar : de;
   const notify = (error) => toast(error && error.message ? error.message : String(error));
@@ -162,6 +163,7 @@
     const accessToken = hash.get("access_token");
     const refreshToken = hash.get("refresh_token");
     const authError = hash.get("error_description") || hash.get("error");
+    passwordRecovery = hash.get("type") === "recovery";
     if (authError) {
       history.replaceState(null, document.title, window.location.pathname + window.location.search);
       throw new Error(decodeURIComponent(authError.replace(/\\+/g, " ")));
@@ -435,6 +437,11 @@
           submit.disabled = false;
           return;
         }
+        const chat = await api("/rest/v1/roudin_conversations?select=id&ad_id=eq." + encodeURIComponent(ad.id) +
+          "&customer_id=eq." + encodeURIComponent(ad.owner_id) + "&worker_id=eq." + encodeURIComponent(currentUserId()));
+        if (!chat || !chat.length) {
+          throw new Error(tr("لا يمكن إرسال العرض بعد: يجب أن يبدأ صاحب الطلب المحادثة أولاً. لم يتم إرسال أي عرض.", "Angebot noch nicht möglich: Der Auftraggeber muss zuerst den Chat starten. Es wurde kein Angebot gesendet."));
+        }
         await api("/rest/v1/roudin_quotes", "POST", {
           ad_id: ad.id,
           sender_id: currentUserId(),
@@ -600,6 +607,24 @@
   }
 
   async function renderProfile() {
+    if (session && passwordRecovery) {
+      $("#tabContent").innerHTML = '<form id="newPasswordForm" class="panel"><h3>' + tr("تعيين كلمة مرور جديدة", "Neues Passwort festlegen") + "</h3>" +
+        '<label>' + tr("كلمة المرور الجديدة", "Neues Passwort") + '</label><input id="newPassword" type="password" minlength="8" required autocomplete="new-password">' +
+        '<button class="primary" type="submit">' + tr("حفظ كلمة المرور", "Passwort speichern") + "</button></form>";
+      $("#newPasswordForm").onsubmit = async function (event) {
+        event.preventDefault();
+        const button = event.currentTarget.querySelector("button[type=submit]");
+        button.disabled = true;
+        try {
+          await api("/auth/v1/user", "PUT", { password: $("#newPassword").value });
+          passwordRecovery = false;
+          toast(tr("تم تغيير كلمة المرور بنجاح.", "Passwort erfolgreich geändert."));
+          openTab("profile");
+        } catch (error) { notify(error); }
+        finally { button.disabled = false; }
+      };
+      return;
+    }
     if (session) {
       try { await loadProfile(); } catch (error) { notify(error); }
       $("#tabContent").innerHTML = '<div class="tab-note"><b>' + esc(session.user && session.user.email || "") +
@@ -633,7 +658,19 @@
       '<button type="button" class="secondary" id="togglePassword">' + tr("إظهار كلمة المرور", "Passwort anzeigen") + "</button>" +
       '<div class="row" style="margin-top:12px"><button class="primary" id="loginBtn" type="submit">' + tr("دخول", "Anmelden") +
       '</button><button class="secondary" id="signupBtn" type="button">' + tr("إنشاء حساب", "Registrieren") + "</button></div>" +
-      '<p class="note">' + tr("قد تصلك رسالة لتأكيد البريد الإلكتروني.", "Du erhältst möglicherweise eine E-Mail zur Bestätigung.") + "</p></form>";
+      '<p class="note">' + tr("قد تصلك رسالة لتأكيد البريد الإلكتروني.", "Du erhältst möglicherweise eine E-Mail zur Bestätigung.") + "</p>" +
+      '<button type="button" class="secondary" id="resetBtn">' + tr("نسيت كلمة المرور؟ إرسال رابط استعادة", "Passwort vergessen? Wiederherstellungslink senden") + "</button></form>";
+    $("#resetBtn").onclick = async function () {
+      const email = $("#authEmail").value.trim();
+      if (!email) { toast(tr("أدخل بريدك الإلكتروني أولاً.", "Bitte zuerst deine E-Mail-Adresse eingeben.")); return; }
+      const button = $("#resetBtn"); button.disabled = true;
+      try {
+        const redirect = encodeURIComponent(window.location.origin + window.location.pathname);
+        await api("/auth/v1/recover?redirect_to=" + redirect, "POST", { email: email }, false);
+        toast(tr("إذا كان البريد مسجلاً، فسيصلك رابط استعادة كلمة المرور. افحص البريد والرسائل غير المرغوبة.", "Falls die E-Mail registriert ist, erhältst du einen Link zum Zurücksetzen. Bitte auch den Spam-Ordner prüfen."));
+      } catch (error) { notify(error); }
+      finally { button.disabled = false; }
+    };
     $("#togglePassword").onclick = function () {
       const field = $("#authPass");
       const visible = field.type === "password";
@@ -772,7 +809,12 @@
       postal: $("#postal").value.trim(),
       price: price
     };
-    if (!editingAdId) row.owner_id = currentUserId();
+    if (!editingAdId) {
+      row.owner_id = currentUserId();
+      const metadata = session && session.user && session.user.user_metadata || {};
+      const email = session && session.user && session.user.email || "";
+      row.owner_name = String(metadata.full_name || metadata.name || email.split("@")[0] || "Roudin Nutzer").slice(0, 120);
+    }
     const button = $("#saveAdBtn");
     button.disabled = true;
     try {
