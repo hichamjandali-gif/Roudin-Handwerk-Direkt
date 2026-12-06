@@ -771,8 +771,8 @@
 
   async function uploadPhoto(file, adId) {
     if (!file) return null;
-    if (!file.type || !file.type.startsWith("image/")) throw new Error(tr("اختر ملف صورة صحيحاً.", "Bitte eine gültige Bilddatei auswählen."));
-    if (file.size > 8 * 1024 * 1024) throw new Error(tr("حجم الصورة أكبر من 8 ميغابايت.", "Das Bild ist größer als 8 MB."));
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error(tr("الصور المدعومة: JPG أو PNG أو WebP فقط.", "Unterstützte Formate: nur JPG, PNG oder WebP."));
+    if (file.size > 5 * 1024 * 1024) throw new Error(tr("حجم الصورة يجب ألا يتجاوز 5 ميغابايت.", "Das Bild darf höchstens 5 MB groß sein."));
     const safeName = file.name.replace(/[^\w.-]+/g, "_").slice(-80) || "image";
     const path = currentUserId() + "/" + adId + "/" + Date.now() + "-" + safeName;
     const encodedPath = path.split("/").map(encodeURIComponent).join("/");
