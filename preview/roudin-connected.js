@@ -326,7 +326,7 @@
     }
     $("#detail").innerHTML =
       '<span class="pill">' + esc(typeLabel(ad.role)) + "</span>" +
-      "<h2>" + esc(ad.title) + "</h2>" + image +
+      "<h2>" + esc(ad.title) + "</h2>" + (ad.owner_name ? '<p class="meta">' + tr("صاحب الإعلان: ", "Anbieter: ") + esc(ad.owner_name) + "</p>" : "") + image +
       '<p class="meta">📍 ' + esc(ad.city || "") + " " + esc(ad.postal || "") + " · " + esc(ad.service || "") + "</p>" +
       '<p><b>' + tr("السعر / الميزانية", "Preis / Budget") + ":</b> " + esc(priceLabel(ad)) + "</p>" +
       '<p><b>' + tr("موعد العمل", "Gewünschter Termin") + ":</b> " + esc(dateLabel(workDate)) + "</p>" +
@@ -905,7 +905,7 @@
       row.owner_id = currentUserId();
       const metadata = session && session.user && session.user.user_metadata || {};
       const email = session && session.user && session.user.email || "";
-      row.owner_name = String(metadata.full_name || metadata.name || email.split("@")[0] || "Roudin Nutzer").slice(0, 120);
+      row.owner_name = String(metadata.full_name || metadata.name || profile.display_name || email.split("@")[0] || "Roudin Nutzer").slice(0, 120);
     }
     const button = $("#saveAdBtn");
     button.disabled = true;
@@ -982,7 +982,7 @@
     }
     $("#detail").innerHTML =
       '<span class="pill">' + esc(typeLabel(ad.role)) + "</span>" +
-      "<h2>" + esc(ad.title) + "</h2>" + image +
+      "<h2>" + esc(ad.title) + "</h2>" + (ad.owner_name ? '<p class="meta">' + tr("صاحب الإعلان: ", "Anbieter: ") + esc(ad.owner_name) + "</p>" : "") + image +
       '<p class="meta">📍 ' + esc(ad.city || "") + " " + esc(ad.postal || "") + " · " + esc(ad.service || "") + "</p>" +
       '<p><b>' + tr("السعر / الميزانية", "Preis / Budget") + ":</b> " + esc(priceLabel(ad)) + "</p>" +
       '<p><b>' + tr("موعد العمل", "Gewünschter Termin") + ":</b> " + esc(dateLabel(workDate)) + "</p>" +
