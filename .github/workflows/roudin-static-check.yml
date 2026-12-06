@@ -1,9 +1,9 @@
-name: Roudin static checks
+name: Roudin live Supabase checks
 
 on:
   push:
     branches:
-      - release-fix-mainbase-20261206
+      - fix-live-supabase-ui-20261207
   pull_request:
     branches:
       - main
@@ -18,30 +18,52 @@ jobs:
           node-version: 22
       - name: Check connected JavaScript syntax
         run: node --check preview/roudin-connected.js
-      - name: Check inline page JavaScript syntax
+      - name: Check inline JavaScript syntax
         run: |
           python3 - <<'PY'
           import re
-          html = open("index.html", encoding="utf-8").read()
-          scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.I | re.S)
-          inline = [s for s in scripts if s.strip()]
-          if not inline:
-              raise SystemExit("No inline JavaScript found")
-          open("/tmp/roudin-inline.js", "w", encoding="utf-8").write(chr(10).join(inline))
+          for path in ("index.html", "preview/index.html"):
+              html = open(path, encoding="utf-8").read()
+              scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.I | re.S)
+              inline = [s for s in scripts if s.strip()]
+              if not inline:
+                  raise SystemExit(f"No inline JavaScript found in {path}")
+              open("/tmp/" + path.replace("/", "-") + ".js", "w", encoding="utf-8").write(chr(10).join(inline))
           PY
-          node --check /tmp/roudin-inline.js
-      - name: Verify release wiring
+          node --check /tmp/index.html.js
+          node --check /tmp/preview-index.html.js
+      - name: Verify live Supabase wiring and form contract
         run: |
-          grep -F 'src="./preview/roudin-connected.js?v=release-fix-20261206-1"' index.html
-          grep -F 'src="./roudin-connected.js?v=release-fix-20261206-1"' preview/index.html
+          grep -F 'src="./preview/roudin-connected.js?v=live-supabase-20261207-1"' index.html
+          grep -F 'src="./roudin-connected.js?v=live-supabase-20261207-1"' preview/index.html
           grep -F 'row.owner_name =' preview/roudin-connected.js
           grep -F '/auth/v1/recover?redirect_to=' preview/roudin-connected.js
           grep -F 'id="detailStartChat"' preview/roudin-connected.js
-          grep -F 'const workerStartsOnRequest = ad.role === "need";' preview/roudin-connected.js
-          grep -F 'worker_id: workerId' preview/roudin-connected.js
+          grep -F 'id="accountBtn"' index.html
+          grep -F 'id="workDate"' index.html
+          grep -F 'id="saveAdBtn"' index.html
           python3 - <<'PY'
+          import re
+          for path in ("index.html", "preview/index.html"):
+              html = open(path, encoding="utf-8").read()
+              for required in ('id="accountBtn"', 'id="workDate"', 'id="saveAdBtn"', 'id="photo"'):
+                  assert required in html, f"{path} missing {required}"
+              assert 'id="price" type="text"' in html, f"{path} price must accept agreed-price text"
+              forbidden = (
+                  "In der Demo nur lokal simuliert",
+                  "Demo-Anzeigen",
+                  "Nur lokale Demo",
+                  "es wird nicht hochgeladen",
+                  "الإعلانات التجريبية",
+                  "محاكاة محلية فقط",
+                  "لا تُرفع إلى أي خادم",
+              )
+              for phrase in forbidden:
+                  assert phrase not in html, f"{path} still contains local demo phrase: {phrase}"
           source = open("preview/roudin-connected.js", encoding="utf-8").read()
-          active_detail = source.split("async function openDetailImpl(id)", 1)[1]
-          assert 'id="detailStartChat"' in active_detail, "Active ad detail view is missing the worker chat button"
-          assert 'const startChatButton = $("#detailStartChat")' in active_detail, "Active ad detail view is missing the chat button handler"
+          assert 'const button = $("#saveAdBtn")' in source
+          assert 'const workDate = $("#workDate").value' in source
+          assert 'function uploadPhoto' in source
+          assert 'async function startConversation' in source
+          assert 'async function showQuoteForm' in source
           PY
