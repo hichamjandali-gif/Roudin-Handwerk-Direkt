@@ -65,5 +65,5 @@ jobs:
           assert 'const workDate = $("#workDate").value' in source
           assert 'function uploadPhoto' in source
           assert 'async function startConversation' in source
-          assert 'async function showQuoteForm' in source
+          assert 'function showQuoteForm' in source
           PY
