@@ -444,7 +444,7 @@
         const chat = await api("/rest/v1/roudin_conversations?select=id&ad_id=eq." + encodeURIComponent(ad.id) +
           "&customer_id=eq." + encodeURIComponent(ad.owner_id) + "&worker_id=eq." + encodeURIComponent(currentUserId()));
         if (!chat || !chat.length) {
-          throw new Error(tr("لا يمكن إرسال العرض بعد: يجب أن يبدأ صاحب الطلب المحادثة أولاً. لم يتم إرسال أي عرض.", "Angebot noch nicht möglich: Der Auftraggeber muss zuerst den Chat starten. Es wurde kein Angebot gesendet."));
+          throw new Error(tr("تعذر بدء المحادثة. تحقق من صلاحيات الحساب أو حاول مرة أخرى. لم يتم إرسال أي عرض.", "Der Chat konnte nicht gestartet werden. Bitte Kontotyp prüfen oder erneut versuchen. Es wurde kein Angebot gesendet."));
         }
         await api("/rest/v1/roudin_quotes", "POST", {
           ad_id: ad.id,
