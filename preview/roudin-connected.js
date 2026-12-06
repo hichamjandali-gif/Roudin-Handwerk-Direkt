@@ -912,8 +912,12 @@
     if (owner) {
       actions = '<p class="tab-note">' + tr("هذا إعلانك", "Das ist deine Anzeige") + '</p><button type="button" class="primary" id="detailEdit">' +
         tr("هذا إعلانك – تعديل", "Deine Anzeige – bearbeiten") + "</button>";
+    } else if (ad.role === "need" && canSendOffers()) {
+      actions = '<button type="button" class="primary" id="detailStartChat">' + tr("بدء محادثة مع صاحب الطلب", "Auftraggeber kontaktieren") + '</button>' +
+        '<button type="button" class="secondary" id="detailSendQuote">' + tr("إرسال عرض", "Angebot senden") + "</button>";
     } else if (ad.role === "need") {
-      actions = '<button type="button" class="primary" id="detailSendQuote">' + tr("إرسال عرض", "Angebot senden") + "</button>";
+      actions = '<p class="note">' + tr("للتواصل مع صاحب الطلب، غيّر نوع حسابك إلى حرفي أو زبون وحرفي.", "Zum Kontaktieren des Auftraggebers benötigst du ein Handwerker- oder gemeinsames Konto.") + '</p>' +
+        '<button type="button" class="secondary" id="detailChooseWorker">' + tr("تغيير نوع الحساب", "Kontotyp ändern") + "</button>";
     } else {
       actions = '<button type="button" class="primary" id="detailContact">' + tr("مراسلة مقدم الخدمة", "Anbieter kontaktieren") + "</button>";
     }
@@ -931,6 +935,10 @@
     show("detailPage");
     const edit = $("#detailEdit");
     if (edit) edit.onclick = function () { openEditForm(ad.id); };
+    const startChatButton = $("#detailStartChat");
+    if (startChatButton) startChatButton.onclick = function () { startConversation(ad); };
+    const chooseWorker = $("#detailChooseWorker");
+    if (chooseWorker) chooseWorker.onclick = function () { openTab("profile"); };
     const quoteButton = $("#detailSendQuote");
     if (quoteButton) quoteButton.onclick = function () { showQuoteForm(ad); };
     const contact = $("#detailContact");
