@@ -45,6 +45,9 @@
       profile = { account_type: accountType, display_name: displayName };
     } else {
       profile = { account_type: rows[0].account_type || accountType, display_name: rows[0].display_name || displayName };
+      if (!rows[0].display_name && displayName) {
+        await api("/rest/v1/roudin_profiles?user_id=eq." + encodeURIComponent(currentUserId()), "PATCH", { display_name: displayName });
+      }
     }
   }
 
@@ -783,7 +786,7 @@
         signupButton.disabled = false;
       }
     }
-    $("#authForm").onsubmit = function (event) { event.preventDefault(); authenticate(false); };
+    $("#authForm").onsubmit = function (event) { event.preventDefault(); authenticate(!$("#signupFields").classList.contains("hidden")); };
     $("#signupBtn").onclick = function () {
       const fields = $("#signupFields");
       const opening = fields.classList.contains("hidden");
@@ -792,10 +795,12 @@
       $("#loginBtn").textContent = opening ? tr("إنشاء الحساب", "Konto erstellen") : tr("دخول", "Anmelden");
       if (opening) {
         $("#authName").required = true;
+        $("#authPass").autocomplete = "new-password";
         $("#loginBtn").type = "button";
         $("#loginBtn").onclick = function () { authenticate(true); };
       } else {
         $("#authName").required = false;
+        $("#authPass").autocomplete = "current-password";
         $("#loginBtn").type = "submit";
         $("#loginBtn").onclick = null;
       }
