@@ -66,4 +66,12 @@ jobs:
           assert 'function uploadPhoto' in source
           assert 'async function startConversation' in source
           assert 'function showQuoteForm' in source
+          assert 'id="authName"' in source
+          assert 'id="signupAccountType"' in source
+          assert 'full_name: $("#authName").value.trim()' in source
+          assert 'account_type: $("#signupAccountType").value' in source
+          assert 'id="authFeedback"' in source
+          assert 'tr("تسجيل الدخول / حسابي", "Anmelden / Mein Konto")' in source
+          assert 'customer_name: customerName, worker_name: workerName' in source
+          assert 'display_name' in source
           PY
